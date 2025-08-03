@@ -30,6 +30,19 @@ struct ARView: View {
                 
                 // Bottom UI
                 bottomUI
+                
+                // Debug button for reloading content
+                HStack {
+                    Spacer()
+                    Button("🔄 Reload AR") {
+                        arViewModel.forceReloadARContent()
+                    }
+                    .padding()
+                    .background(Color.blue.opacity(0.8))
+                    .foregroundColor(.white)
+                    .cornerRadius(8)
+                    .padding(.trailing)
+                }
             }
         }
         .navigationBarHidden(true)

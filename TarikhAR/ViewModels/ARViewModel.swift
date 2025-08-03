@@ -87,22 +87,33 @@ class ARViewModel: NSObject, ObservableObject {
             Task {
                 let entity = await createProceduralEntity(for: poi)
                 
-                // Position entities in a wider circle around the user for easy viewing
-                let angle = Float(index) * (2.0 * .pi / Float(tour.pointsOfInterest.count))
-                let radius: Float = 3.0 // 3 meters away for better visibility
+                // Position entities in a horizontal line directly in front of user
+                let spacing: Float = 1.5 // 1.5 meters apart
+                let startX: Float = -spacing * Float(tour.pointsOfInterest.count - 1) / 2.0
                 let position = SIMD3<Float>(
-                    sin(angle) * radius,
-                    -0.5, // Place slightly below eye level
-                    -cos(angle) * radius
+                    startX + Float(index) * spacing,  // Spread horizontally
+                    0.0,  // At eye level
+                    -2.0  // 2 meters in front
                 )
                 
                 await setupEntityInScene(entity: entity, at: position, for: poi)
                 
-                print("📍 Positioned \(poi.name) at angle \(angle * 180 / .pi)° (index \(index))")
+                print("📍 Positioned \(poi.name) at position \(position) (index \(index))")
             }
         }
         
         nearbyPOIs = tour.pointsOfInterest
+    }
+    
+    // For debugging: force reload all AR content
+    func forceReloadARContent() {
+        print("🔄 Force reloading AR content...")
+        clearAllARContent()
+        
+        // Wait a moment then reload
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            self.loadTestARContent()
+        }
     }
     
     private func updateNearbyPOIs() {
@@ -176,21 +187,21 @@ class ARViewModel: NSObject, ObservableObject {
         
         switch poi.name {
         case let name where name.contains("Fortress") || name.contains("Citadel"):
-            // Create a castle-like structure for fortresses
-            mesh = .generateBox(width: 0.5, height: 0.6, depth: 0.5)
-            material = SimpleMaterial(color: .systemRed, roughness: 0.3, isMetallic: true)
+            // Create a large castle-like structure for fortresses
+            mesh = .generateBox(width: 1.0, height: 1.2, depth: 1.0)
+            material = SimpleMaterial(color: .red, roughness: 0.1, isMetallic: false)
         case let name where name.contains("Bazaar") || name.contains("Souq") || name.contains("Market"):
-            // Create a wider, shorter structure for markets
-            mesh = .generateBox(width: 0.6, height: 0.3, depth: 0.8)
-            material = SimpleMaterial(color: .systemGreen, roughness: 0.3, isMetallic: true)
+            // Create a wide, shorter structure for markets
+            mesh = .generateBox(width: 1.2, height: 0.6, depth: 1.6)
+            material = SimpleMaterial(color: .green, roughness: 0.1, isMetallic: false)
         case let name where name.contains("Palace") || name.contains("Mosque"):
-            // Create a dome-like structure for palaces and mosques
-            mesh = .generateSphere(radius: 0.3)
-            material = SimpleMaterial(color: .systemPurple, roughness: 0.3, isMetallic: true)
+            // Create a large dome-like structure for palaces and mosques
+            mesh = .generateSphere(radius: 0.6)
+            material = SimpleMaterial(color: .purple, roughness: 0.1, isMetallic: false)
         default:
             // Default to a simple monument obelisk
-            mesh = .generateBox(width: 0.2, height: 0.8, depth: 0.2)
-            material = SimpleMaterial(color: .systemOrange, roughness: 0.3, isMetallic: true)
+            mesh = .generateBox(width: 0.4, height: 1.6, depth: 0.4)
+            material = SimpleMaterial(color: .orange, roughness: 0.1, isMetallic: false)
         }
         
         let entity = ModelEntity(mesh: mesh, materials: [material])
@@ -211,7 +222,7 @@ class ARViewModel: NSObject, ObservableObject {
         // Add a text label above the 3D model
         await addTextLabel(to: entity, text: poi.name)
         
-        print("🎨 Created \(poi.name): \(type(of: mesh)) with \(material.color) color")
+        print("🎨 Created \(poi.name): \(String(describing: type(of: mesh))) with \(material.color) color")
         
         return entity
     }
@@ -256,17 +267,25 @@ class ARViewModel: NSObject, ObservableObject {
     
     @MainActor
     private func setupEntityInScene(entity: ModelEntity, at position: SIMD3<Float>, for poi: PointOfInterest) {
-        entity.position = position
-        entity.scale = SIMD3<Float>(0.5, 0.5, 0.5) // Scale for better AR visibility
-        
+        // Create a world anchor at the specified position
         let anchor = AnchorEntity(world: position)
         anchor.addChild(entity)
+        
+        // Make sure the entity is at the origin relative to its anchor
+        entity.position = SIMD3<Float>(0, 0, 0)
+        entity.scale = SIMD3<Float>(1.0, 1.0, 1.0)
+        
+        // Add the anchor to the scene
         arView?.scene.addAnchor(anchor)
         
+        // Store the entity for management
         loadedEntities[poi.id] = entity
         activePOI = poi
         
-        print("✅ AR content loaded for: \(poi.name) at position: \(position)")
+        print("✅ AR content loaded for: \(poi.name) at world position: \(position)")
+        print("📦 Entity local position: \(entity.position), scale: \(entity.scale)")
+        print("⚓ Anchor world transform: \(anchor.transform)")
+        print("🎯 Total anchors in scene: \(arView?.scene.anchors.count ?? 0)")
     }
     
     private func removeARContent(for poi: PointOfInterest) {
